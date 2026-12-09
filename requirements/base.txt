@@ -32,3 +32,4 @@ aiobotocore==2.24.2
 SpeechRecognition==3.14.3
 google-cloud-speech==2.34.0
 python-steam-api==2.2.1
+davey==0.2.0
