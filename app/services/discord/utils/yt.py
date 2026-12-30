@@ -1,6 +1,6 @@
 import asyncio
 
-import youtube_dl
+import yt_dlp
 from discord import PCMVolumeTransformer, FFmpegPCMAudio
 
 ytdl_format_options = {
@@ -19,8 +19,6 @@ ytdl_format_options = {
 
 ffmpeg_options = {"options": "-vn"}
 
-ytdl = youtube_dl.YoutubeDL(ytdl_format_options)
-
 
 class YTDLSource(PCMVolumeTransformer):
     def __init__(self, source, *, data, volume=0.5):
@@ -34,13 +32,14 @@ class YTDLSource(PCMVolumeTransformer):
     @classmethod
     async def from_url(cls, url, *, loop=None, stream=False):
         loop = loop or asyncio.get_event_loop()
-        data = await loop.run_in_executor(
-            None, lambda: ytdl.extract_info(url, download=not stream)
-        )
+        with yt_dlp.YoutubeDL(ytdl_format_options) as ydl:
+            data = await loop.run_in_executor(
+                None, lambda: ydl.extract_info(url, download=not stream)
+            )
 
-        if "entries" in data:
-            # take first item from a playlist
-            data = data["entries"][0]
+            if "entries" in data:
+                # take first item from a playlist
+                data = data["entries"][0]
 
-        filename = data["url"] if stream else ytdl.prepare_filename(data)
+            filename = data["url"] if stream else ydl.prepare_filename(data)
         return cls(FFmpegPCMAudio(filename, **ffmpeg_options), data=data)
