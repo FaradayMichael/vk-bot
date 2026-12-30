@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+jobs:
+  lint:
+    name: Lint (flake8)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install lint dependencies
+        run: pip install flake8==7.2.0
+
+      - name: Run flake8
+        # пока не блокирующий: в кодовой базе есть унаследованные нарушения,
+        # убираем их постепенно; job показывает регрессии, но не красит билд
+        continue-on-error: true
+        run: flake8 app/ *.py
+
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    # тесты пропускаем, пока в репозитории нет каталога tests/
+    if: ${{ hashFiles('tests/**') != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        run: |
+          pip install -r requirements/base.txt
+          pip install -r requirements/tests.txt
+
+      - name: Run tests
+        run: pytest
+        env:
+          SRVC_CONFIG: etc/local.json
+          SRVC_LOG: etc/logging.conf

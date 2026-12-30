@@ -149,6 +149,55 @@ black app/
 flake8 app/
 ```
 
+## CI/CD
+
+В репозитории настроены два GitHub Actions workflow (каталог `.github/workflows/`):
+
+### CI (`ci.yml`)
+
+Запускается на push в любую ветку и на pull request:
+
+- **Lint** — `flake8` по `app/` и корневым модулям (пока не блокирующий: в коде есть
+  унаследованные нарушения, убираем постепенно).
+- **Tests** — `pytest`, если в репозитории появится каталог `tests/` (сейчас пропускается).
+
+### Автодеплой (`deploy.yml`)
+
+Запускается при push в `main` (а также вручную через **Actions → Deploy → Run workflow**).
+
+Способ деплоя — **по SSH без docker registry**: runner подключается к серверу и выполняет
+`git pull` + `docker compose up -d --build`. Образы собираются прямо на сервере, поэтому
+внешний registry не нужен.
+
+#### Необходимые secrets
+
+Добавьте в **Settings → Secrets and variables → Actions** репозитория:
+
+| Secret | Описание | Пример |
+|---|---|---|
+| `DEPLOY_HOST` | Хост/IP сервера | `123.45.67.89` или `example.com` |
+| `DEPLOY_USER` | Пользователь SSH | `deploy` |
+| `DEPLOY_SSH_KEY` | Приватный SSH-ключ (полное содержимое `id_ed25519`) | `-----BEGIN OPENSSH PRIVATE KEY-----...` |
+| `DEPLOY_PATH` | Путь к репозиторию на сервере | `/opt/vk-bot` |
+| `DEPLOY_PORT` | *(опционально)* Порт SSH, по умолчанию `22` | `2222` |
+
+#### Требования к серверу
+
+- Установлены `git` и Docker с плагином `docker compose`.
+- Пользователь `DEPLOY_USER` имеет доступ к `docker compose` (состоит в группе `docker`).
+- Репозиторий по пути `DEPLOY_PATH` склонирован и настроен на remote `origin`.
+- На сервере лежит актуальный `.env` (в репозиторий он не попадает).
+
+#### Разовая настройка доступа
+
+```bash
+# на сервере: добавить публичный ключ деплой-пользователя в authorized_keys
+ssh-copy-id -i ~/.ssh/id_ed25519.pub deploy@<host>
+
+# локально: сгенерировать ключ, если ещё нет (приватная часть идёт в secret DEPLOY_SSH_KEY)
+ssh-keygen -t ed25519 -C "github-actions-deploy" -f deploy_key
+```
+
 ## Лицензия
 
 См. LICENSE (отсутствует — уточните у автора).
