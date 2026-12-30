@@ -26,13 +26,15 @@ ffmpeg_options = {"options": "-vn"}
 
 
 class YTDLSource(PCMVolumeTransformer):
-    def __init__(self, source, *, data, volume=0.5):
+    def __init__(self, source, *, data, volume=0.5, local_filename=None):
         super().__init__(source, volume)
 
         self.data = data
 
         self.title = data.get("title")
         self.url = data.get("url")
+        # путь к скачанному аудио (для очистки после воспроизведения), None при стриме
+        self.local_filename = local_filename
 
     @classmethod
     async def from_url(cls, url, *, loop=None, stream=False):
@@ -46,5 +48,13 @@ class YTDLSource(PCMVolumeTransformer):
                 # take first item from a playlist
                 data = data["entries"][0]
 
-            filename = data["url"] if stream else ydl.prepare_filename(data)
-        return cls(FFmpegPCMAudio(filename, **ffmpeg_options), data=data)
+            local_filename = None
+            if stream:
+                filename = data["url"]
+            else:
+                filename = ydl.prepare_filename(data)
+                # точный путь к реально скачанному файлу (для очистки)
+                requested = data.get("requested_downloads") or []
+                local_filename = requested[0].get("filepath") if requested else filename
+
+        return cls(FFmpegPCMAudio(filename, **ffmpeg_options), data=data, local_filename=local_filename)
