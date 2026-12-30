@@ -23,7 +23,7 @@ Pillow==11.2.1
 gigachat==0.1.39
 paramiko==3.5.1
 aio-pika==9.5.5
-yt-dlp==2024.11.4
+yt-dlp==2026.12.12
 aiofiles==24.1.0
 sqlalchemy==2.0.41
 alembic==1.16.1
