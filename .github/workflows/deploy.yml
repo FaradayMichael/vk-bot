@@ -13,18 +13,37 @@ jobs:
   deploy:
     name: Deploy to server
     runs-on: ubuntu-latest
+    env:
+      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
     steps:
-      - name: Deploy via SSH
+      - name: Deploy via SSH (in tmux)
         uses: appleboy/ssh-action@v1
         with:
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           port: ${{ secrets.DEPLOY_PORT || 22 }}
+          envs: DEPLOY_PATH
           script_stop: true
           script: |
             set -e
-            cd "${{ secrets.DEPLOY_PATH }}"
+
+            SESSION="vk-bot-deploy"
+            DEPLOY_SCRIPT="/tmp/vk-bot-deploy.sh"
+            STATUS_FILE="/tmp/vk-bot-deploy.exit"
+            LOG_FILE="/tmp/vk-bot-deploy.log"
+            MAX_WAIT=3600
+
+            # 1. записываем деплой-скрипт на сервер
+            cat > "$DEPLOY_SCRIPT" <<'EOS'
+            #!/bin/bash
+            set -e
+            LOG="/tmp/vk-bot-deploy.log"
+            : > "$LOG"
+            # весь вывод — и в tmux-окно, и в лог-файл
+            exec > >(tee -a "$LOG") 2>&1
+
+            cd "${DEPLOY_PATH:?DEPLOY_PATH is not set}"
 
             echo "==> Pulling latest code"
             git fetch origin main
@@ -39,3 +58,39 @@ jobs:
 
             echo "==> Current state"
             docker compose ps
+            EOS
+
+            # 2. запускаем скрипт в detached tmux-сессии:
+            #    переживёт обрыв SSH и останется доступной для tmux attach
+            tmux kill-session -t "$SESSION" 2>/dev/null || true
+            rm -f "$STATUS_FILE"
+            tmux new-session -d -s "$SESSION" "bash $DEPLOY_SCRIPT; echo \$? > $STATUS_FILE"
+
+            # 3. ждём завершения (до MAX_WAIT секунд)
+            elapsed=0
+            while tmux has-session -t "$SESSION" 2>/dev/null; do
+              if [ "$elapsed" -ge "$MAX_WAIT" ]; then
+                echo "Deploy timed out after ${MAX_WAIT}s"
+                tmux kill-session -t "$SESSION" 2>/dev/null || true
+                exit 1
+              fi
+              sleep 10
+              elapsed=$((elapsed + 10))
+            done
+
+            # 4. показываем лог и завершаемся с кодом возврата деплоя
+            echo "----- deploy log -----"
+            cat "$LOG_FILE" 2>/dev/null || echo "(log is empty)"
+            echo "----------------------"
+
+            EXIT_CODE=1
+            if [ -f "$STATUS_FILE" ]; then
+              EXIT_CODE=$(cat "$STATUS_FILE")
+            fi
+            rm -f "$STATUS_FILE" "$DEPLOY_SCRIPT"
+
+            if [ "$EXIT_CODE" -ne 0 ]; then
+              echo "Deploy FAILED (exit code $EXIT_CODE)"
+              exit "$EXIT_CODE"
+            fi
+            echo "Deploy finished successfully"
