@@ -10,8 +10,13 @@ WORKDIR /code
 
 RUN apt update &&  \
     apt install -y --assume-yes postgresql-client-17 && \
-    apt install -y git && \
+    apt install -y git curl ca-certificates unzip && \
     apt-get install libgeos-dev ffmpeg -y
+
+# deno — JS runtime, необходимый yt-dlp для решения JS-challenge YouTube (PO tokens).
+# Без него yt-dlp не может сгенерировать proof-of-origin и ловит "Sign in to confirm you're not a bot".
+RUN curl -fsSL https://deno.land/install.sh | DENO_INSTALL=/usr/local sh && \
+    deno --version
 
 COPY requirements requirements
 
